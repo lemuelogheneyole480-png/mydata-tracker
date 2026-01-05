@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="manifest.json">
+    <title>Ministry Master Ultra</title>
+    <style>
+        :root { --primary: #2563eb; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --border: #cbd5e1; --student: #8b5cf6; --success: #16a34a; --progress-bg: #e2e8f0; --warning: #f59e0b; --timer: #ef4444; }
+        body.dark-mode { --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --border: #334155; --progress-bg: #334155; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 15px; padding-bottom: 90px; transition: 0.3s; }
+        .container { width: 100%; max-width: 500px; margin: auto; }
+        
+        #pinScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
+        .card { background: var(--card); padding: 1.2rem; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        input, select, textarea { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font-size: 1rem; box-sizing: border-box; }
+        button { padding: 12px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; color: white; width: 100%; margin-bottom: 5px; }
+        
+        /* Timer Styles */
+        .timer-display { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 10px 0; color: var(--timer); }
+        .timer-controls { display: flex; gap: 10px; margin-bottom: 15px; }
+
+        .progress-track { width: 100%; height: 12px; background: var(--progress-bg); border-radius: 10px; overflow: hidden; margin-top: 8px; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.5s; }
+        
+        .header-controls { display: flex; gap: 5px; margin-bottom: 15px; align-items: center; }
+        .header-controls select { border: none; background: transparent; font-size: 1.1rem; color: var(--primary); font-weight: 800; width: auto; }
+
+        .summary-card { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--primary); color: white; padding: 1.2rem; border-radius: 15px; margin-bottom: 20px; text-align: center; }
+        .nav-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: var(--card); display: flex; justify-content: space-around; padding: 12px 0; border-top: 1px solid var(--border); z-index: 1000; }
+        .nav-btn { background: none; color: #64748b; font-size: 0.7rem; display: flex; flex-direction: column; align-items: center; border:none; }
+        .nav-btn.active { color: var(--primary); }
+        
+        .page { display: none; }
+        .page.active { display: block; }
+        .hidden { display: none !important; }
+        
+        table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 15px; overflow: hidden; }
+        td, th { padding: 12px; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+
+        .toggle-container { display: flex; background: var(--border); border-radius: 10px; padding: 2px; margin-bottom: 15px; }
+        .toggle-btn { flex: 1; padding: 8px; font-size: 0.8rem; border-radius: 8px; border: none; background: transparent; color: var(--text); font-weight: 600; }
+        .toggle-btn.active { background: var(--card); color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<div id="pinScreen">
+    <h2 id="pinTitle">Enter PIN</h2>
+    <input type="password" id="pinInput" placeholder="PIN" maxlength="4" inputmode="numeric" style="width: 150px; text-align: center; letter-spacing: 5px; font-size: 1.5rem;">
+    <button onclick="handlePin()" style="background:var(--primary); width: 150px;">Unlock</button>
+</div>
+
+<div id="appContent" class="hidden">
+    <div class="container">
+        <div class="header-controls">
+            <select id="selMonth" onchange="loadMonthlyData()"></select>
+            <select id="selYear" onchange="loadMonthlyData(); updateYearlySummary();"></select>
+            <div style="flex-grow:1"></div>
+            <button onclick="toggleDark()" style="background:none; border:none; color:var(--text); font-size:1.2rem;">🌓</button>
+        </div>
+
+        <div id="workPage" class="page active">
+            <div class="card" style="text-align: center; border-bottom: 4px solid var(--timer);">
+                <small><b>Live Ministry Timer</b></small>
+                <div class="timer-display" id="display">00:00:00</div>
+                <div class="timer-controls">
+                    <button id="startBtn" onclick="startTimer()" style="background:var(--success)">Start</button>
+                    <button id="stopBtn" onclick="stopTimer()" style="background:var(--timer)" disabled>Stop</button>
+                    <button onclick="resetTimer()" style="background:var(--border); color:var(--text)">Clear</button>
+                </div>
+            </div>
+
+            <div class="card" style="padding: 10px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; font-weight:bold;">
+                    <span>Monthly Goal Progress</span>
+                    <span onclick="setGoal()" style="color:var(--primary);">Goal: <span id="goalLabel">0</span>h</span>
+                </div>
+                <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+            </div>
+
+            <div class="summary-card">
+                <div><span id="totalH" style="font-size:1.5rem; font-weight:800;">0</span><br><small>HOURS</small></div>
+                <div><span id="totalB" style="font-size:1.5rem; font-weight:800;">0</span><br><small>UNIQUE B/S</small></div>
+            </div>
+
+            <div class="card">
+                <input type="text" id="workDate" placeholder="Day (e.g. 15 Wed)">
+                <input type="number" step="0.1" id="workHrs" placeholder="Hours (e.g. 1.5)">
+                <select id="workStudentSelect"><option value="">-- Select Student --</option></select>
+                <button onclick="addWork()" style="background:var(--primary)">Log Entry</button>
+                <button onclick="downloadCSV()" style="background:var(--success); font-size:0.8rem;">📥 Export CSV</button>
+            </div>
+            <table><tbody id="workTableBody"></tbody></table>
+        </div>
+
+        <div id="dirPage" class="page">
+            <div class="card">
+                <input type="text" id="dirSearch" placeholder="🔍 Search Students..." onkeyup="filterDirectory()">
+                <input type="text" id="dirName" placeholder="Full Name">
+                <input type="tel" id="dirPhone" placeholder="Phone">
+                <input type="text" id="dirLoc" placeholder="Address">
+                <button onclick="addDirectory()" style="background:var(--student)">Add Student</button>
+            </div>
+            <table><tbody id="dirTableBody"></tbody></table>
+        </div>
+
+        <div id="summaryPage" class="page">
+            <div class="toggle-container">
+                <button id="toggleCalendar" class="toggle-btn active" onclick="setSummaryType('calendar')">Calendar Year</button>
+                <button id="toggleService" class="toggle-btn" onclick="setSummaryType('service')">Service Year</button>
+            </div>
+            <table>
+                <thead><tr><th>Month</th><th>Hrs</th><th>B/S</th></tr></thead>
+                <tbody id="yearlyTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav class="nav-bar">
+        <button class="nav-btn active" id="nbWork" onclick="showPage('work')">📊<span>Work</span></button>
+        <button class="nav-btn" id="nbDir" onclick="showPage('dir')">📖<span>Directory</span></button>
+        <button class="nav-btn" id="nbSummary" onclick="showPage('summary')">🗓️<span>Yearly</span></button>
+        <button class="nav-btn" onclick="lockApp()" style="color:red;">🔒<span>Lock</span></button>
+    </nav>
+</div>
+
+<script>
+    const DIR_KEY = 'u_dir'; const PIN_KEY = 'u_pin'; const GOAL_KEY = 'u_goal';
+    const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    let summaryType = 'calendar';
+    let startTime, elapsedTime = 0, timerInterval;
+
+    // TIMER LOGIC
+    function timeToString(time) {
+        let diffInHrs = time / 3600000;
+        let hh = Math.floor(diffInHrs);
+        let diffInMin = (diffInHrs - hh) * 60;
+        let mm = Math.floor(diffInMin);
+        let diffInSec = (diffInMin - mm) * 60;
+        let ss = Math.floor(diffInSec);
+        return `${hh.toString().padStart(2, "0")}:${mm.toString().padStart(2, "0")}:${ss.toString().padStart(2, "0")}`;
+    }
+
+    function startTimer() {
+        startTime = Date.now() - elapsedTime;
+        timerInterval = setInterval(function() {
+            elapsedTime = Date.now() - startTime;
+            document.getElementById("display").innerHTML = timeToString(elapsedTime);
+        }, 1000);
+        document.getElementById("startBtn").disabled = true;
+        document.getElementById("stopBtn").disabled = false;
+    }
+
+    function stopTimer() {
+        clearInterval(timerInterval);
+        document.getElementById("startBtn").disabled = false;
+        document.getElementById("stopBtn").disabled = true;
+        // Convert to decimal hours for the input
+        let decimalHrs = (elapsedTime / 3600000).toFixed(2);
+        document.getElementById("workHrs").value = decimalHrs;
+    }
+
+    function resetTimer() {
+        clearInterval(timerInterval);
+        document.getElementById("display").innerHTML = "00:00:00";
+        elapsedTime = 0;
+        document.getElementById("startBtn").disabled = false;
+        document.getElementById("stopBtn").disabled = true;
+    }
+
+    // PIN & AUTH
+    function handlePin() {
+        const input = document.getElementById('pinInput').value;
+        const storedPin = localStorage.getItem(PIN_KEY);
+        if (!storedPin) {
+            if (input.length < 4) return alert("Min 4 digits");
+            localStorage.setItem(PIN_KEY, input); location.reload();
+        } else if (input === storedPin) {
+            document.getElementById('pinScreen').classList.add('hidden');
+            document.getElementById('appContent').classList.remove('hidden');
+            sessionStorage.setItem('auth', 'true');
+        } else { alert("Wrong PIN"); }
+    }
+    function lockApp() { sessionStorage.removeItem('auth'); location.reload(); }
+
+    function getMonthKey(y, m) { return `work_${y}_${m}`; }
+
+    // GOALS
+    function setGoal() {
+        const g = prompt("Monthly goal hours:", localStorage.getItem(GOAL_KEY) || 50);
+        if (g !== null) { localStorage.setItem(GOAL_KEY, g); updateGoalBar(); }
+    }
+    function updateGoalBar() {
+        const goal = parseFloat(localStorage.getItem(GOAL_KEY) || 0);
+        const current = parseFloat(document.getElementById('totalH').innerText);
+        document.getElementById('goalLabel').innerText = goal;
+        const percent = goal > 0 ? Math.min((current / goal) * 100, 100) : 0;
+        const bar = document.getElementById('progressBar');
+        bar.style.width = percent + "%";
+        bar.style.background = percent >= 100 ? "var(--success)" : "var(--primary)";
+    }
+
+    // MAIN FUNCTIONS
+    function showPage(p) {
+        document.querySelectorAll('.page').forEach(pg => pg.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(nb => nb.classList.remove('active'));
+        document.getElementById(p + 'Page').classList.add('active');
+        document.getElementById('nb' + p.charAt(0).toUpperCase() + p.slice(1)).classList.add('active');
+        if(p === 'summary') updateYearlySummary();
+    }
+
+    function addWork() {
+        const d = document.getElementById('workDate').value, h = document.getElementById('workHrs').value || 0, s = document.getElementById('workStudentSelect').value;
+        if(!d) return alert("Add a date (e.g., 5 Mon)");
+        const history = Array.from(document.querySelectorAll('.name-cell')).map(td => td.innerText);
+        const bs = (s !== "" && !history.includes(s)) ? 1 : 0;
+        renderWork(d, h, s, bs); saveWork();
+        document.getElementById('workHrs').value = '';
+    }
+
+    function renderWork(d, h, s, bs) {
+        const row = document.getElementById('workTableBody').insertRow(0);
+        row.innerHTML = `<td>${d}</td><td>${h}h</td><td class="name-cell">${s}</td><td>${bs}</td>
+            <td style="text-align:right;"><button style="background:red; width:auto; padding:5px 10px;" onclick="this.closest('tr').remove();saveWork();">✕</button></td>`;
+    }
+
+    function saveWork() {
+        let th = 0, tb = 0; const data = [];
+        const m = document.getElementById('selMonth').value, y = document.getElementById('selYear').value;
+        document.querySelectorAll('#workTableBody tr').forEach(tr => {
+            const hrs = parseFloat(tr.cells[1].innerText); const b = parseInt(tr.cells[3].innerText);
+            th += hrs; tb += b; data.push({d: tr.cells[0].innerText, h: hrs, s: tr.cells[2].innerText, b: b});
+        });
+        document.getElementById('totalH').innerText = th.toFixed(1); document.getElementById('totalB').innerText = tb;
+        localStorage.setItem(getMonthKey(y, m), JSON.stringify(data)); updateGoalBar();
+    }
+
+    function loadMonthlyData() {
+        document.getElementById('workTableBody').innerHTML = '';
+        const m = document.getElementById('selMonth').value, y = document.getElementById('selYear').value;
+        const data = JSON.parse(localStorage.getItem(getMonthKey(y, m)) || '[]');
+        data.reverse().forEach(x => renderWork(x.d, x.h, x.s, x.b));
+        saveWork();
+    }
+
+    // DIRECTORY
+    function addDirectory() {
+        const n = document.getElementById('dirName').value, p = document.getElementById('dirPhone').value, l = document.getElementById('dirLoc').value;
+        if(!n) return; renderDir(n, p, l); saveDir(); updateDropdown();
+        ['dirName','dirPhone','dirLoc'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    function renderDir(n, p, l) {
+        const row = document.getElementById('dirTableBody').insertRow(0); row.className = "dir-row";
+        row.innerHTML = `<td style="text-align:left;"><b>${n}</b><br><small>${l}</small></td>
+            <td style="text-align:right;">
+                ${p ? `<button style="background:var(--primary); width:auto; padding:8px;" onclick="window.open('tel:${p}')">📞</button>` : ''}
+                <button style="background:red; width:auto; padding:8px;" onclick="this.closest('tr').remove();saveDir();updateDropdown();">✕</button>
+            </td>`;
+    }
+
+    function saveDir() {
+        const data = [];
+        document.querySelectorAll('#dirTableBody tr').forEach(tr => {
+            const n = tr.cells[0].querySelector('b').innerText;
+            const l = tr.cells[0].querySelector('small').innerText;
+            const p = tr.querySelector('[onclick*="tel"]')?.getAttribute('onclick').match(/\d+/)?.[0] || "";
+            data.push({n, p, l});
+        });
+        localStorage.setItem(DIR_KEY, JSON.stringify(data));
+    }
+
+    function updateDropdown() {
+        const s = document.getElementById('workStudentSelect');
+        s.innerHTML = '<option value="">-- Select Student --</option>';
+        document.querySelectorAll('#dirTableBody tr').forEach(tr => {
+            const n = tr.cells[0].querySelector('b').innerText;
+            const o = document.createElement('option'); o.value = n; o.text = n; s.add(o);
+        });
+    }
+
+    function filterDirectory() {
+        const q = document.getElementById('dirSearch').value.toLowerCase();
+        document.querySelectorAll('.dir-row').forEach(row => { row.style.display = row.innerText.toLowerCase().includes(q) ? "" : "none"; });
+    }
+
+    function updateYearlySummary() {
+        const baseYear = parseInt(document.getElementById('selYear').value);
+        const tbody = document.getElementById('yearlyTableBody'); tbody.innerHTML = '';
+        let displayMonths = [];
+        if(summaryType === 'calendar') { for(let i=0; i<12; i++) displayMonths.push({ m: i, y: baseYear }); }
+        else { for(let i=8; i<12; i++) displayMonths.push({ m: i, y: baseYear - 1 }); for(let i=0; i<8; i++) displayMonths.push({ m: i, y: baseYear }); }
+
+        displayMonths.forEach(item => {
+            const data = JSON.parse(localStorage.getItem(getMonthKey(item.y, item.m)) || '[]');
+            let mHrs = 0, mBS = 0; data.forEach(r => { mHrs += parseFloat(r.h); mBS += parseInt(r.b); });
+            const row = tbody.insertRow(); row.innerHTML = `<td>${MONTHS[item.m]} ${item.y}</td><td>${mHrs.toFixed(1)}</td><td>${mBS}</td>`;
+        });
+    }
+
+    function setSummaryType(t) { 
+        summaryType = t; 
+        document.getElementById('toggleCalendar').classList.toggle('active', t === 'calendar');
+        document.getElementById('toggleService').classList.toggle('active', t === 'service');
+        updateYearlySummary(); 
+    }
+
+    function downloadCSV() {
+        const m = document.getElementById('selMonth').value, y = document.getElementById('selYear').value;
+        const data = JSON.parse(localStorage.getItem(getMonthKey(y, m)) || '[]');
+        let csv = 'Date,Hours,Student,BS\n';
+        data.forEach(r => csv += `"${r.d}","${r.h}","${r.s}","${r.b}"\n`);
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+        a.download = `Ministry_Report_${MONTHS[m]}_${y}.csv`; a.click();
+    }
+
+    function toggleDark() { document.body.classList.toggle('dark-mode'); localStorage.setItem('dark', document.body.classList.contains('dark-mode')); }
+
+    window.onload = () => {
+        const now = new Date();
+        const mSel = document.getElementById('selMonth');
+        MONTHS.forEach((m, i) => { const o = document.createElement('option'); o.value = i; o.text = m; mSel.add(o); });
+        mSel.value = now.getMonth();
+
+        const ySel = document.getElementById('selYear');
+        [now.getFullYear()-1, now.getFullYear(), now.getFullYear()+1].forEach(y => { const o = document.createElement('option'); o.value = y; o.text = y; ySel.add(o); });
+        ySel.value = now.getFullYear();
+
+        if(localStorage.getItem('dark') === 'true') document.body.classList.add('dark-mode');
+        if(localStorage.getItem(PIN_KEY)) { document.getElementById('pinTitle').innerText = "Unlock App"; }
+        if(sessionStorage.getItem('auth') === 'true') { document.getElementById('pinScreen').classList.add('hidden'); document.getElementById('appContent').classList.remove('hidden'); }
+        
+        const dd = JSON.parse(localStorage.getItem(DIR_KEY) || '[]');
+        dd.reverse().forEach(x => renderDir(x.n, x.p, x.l));
+        updateDropdown(); loadMonthlyData();
+    };
+</script>
+</body>
+</html>
